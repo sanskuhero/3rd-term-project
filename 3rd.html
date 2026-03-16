@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3rd term project</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 650px; margin: 20px auto; padding: 20px; }
+        .header { display: flex; justify-content: space-between; align-items: center; background: #e9ecef; padding: 15px; border-radius: 5px; }
+        #timer { font-weight: bold; color: red; font-size: 1.2em; transition: color 0.3s; }
+        .question-block { margin: 20px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background: #fafafa; }
+        .feedback { font-size: 0.9em; font-weight: bold; margin-top: 10px; display: none; }
+        .wrong-feedback { color: #dc3545; }
+        .correct-feedback { color: #28a745; }
+        
+        .button-group { margin-top: 20px; display: flex; gap: 10px; }
+        button { padding: 10px 20px; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 1em; }
+        #submitBtn { background: #28a745; }
+        #submitBtn:hover { background: #218838; }
+        #submitBtn:disabled { background: #6c757d; cursor: not-allowed; }
+        
+        #retryBtn { background: #007bff; display: none; }
+        #retryBtn:hover { background: #0056b3; }
+
+        #result { margin-top: 20px; font-size: 1.3em; font-weight: bold; color: #0056b3; }
+        .penalty-anim { animation: shake 0.5s; color: darkred !important; }
+
+        @keyframes shake {
+            0% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+            100% { transform: translateX(0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h2>Grade 9 Quiz <span id="setIndicator">(Set 1)</span></h2>
+        <div id="timer">Time Left: <span id="timeDisplay">01:30</span></div>
+    </div>
+
+    <form id="examForm">
+        <div id="quizContainer">
+            </div>
+        <div class="button-group">
+            <button type="button" id="submitBtn" onclick="endExam()">Finish Exam</button>
+            <button type="button" id="retryBtn" onclick="retryExam()">Retry with Next Set ↻</button>
+        </div>
+    </form>
+
+    <div id="result"></div>
+
+    <script>
+        // Database with 3 Sets
+        const questionSets = [
+            // SET 1
+            [
+                { id: 101, type: "Science (Physics)", question: "What is the SI unit of acceleration?", options: ["m/s", "m/s²", "N/kg", "Joules"], answer: 1 },
+                { id: 102, type: "Science (Chemistry)", question: "What is the valency of Carbon in Methane (CH4)?", options: ["2", "3", "4", "1"], answer: 2 },
+                { id: 103, type: "Science (Biology)", question: "Which cell organelle is known as the 'Powerhouse of the cell'?", options: ["Nucleus", "Ribosome", "Chloroplast", "Mitochondria"], answer: 3 },
+                { id: 104, type: "Computer Science (HTML)", question: "What does HTML stand for?", options: ["Hyper Text Markup Language", "High Text Machine Language", "Hyper Tabular Markup Language", "Home Tool Markup Language"], answer: 0 },
+                { id: 105, type: "Computer Science (Networking)", question: "In computer networks, which topology uses a central device called a Hub or Switch?", options: ["Ring Topology", "Bus Topology", "Star Topology", "Mesh Topology"], answer: 2 }
+            ],
+            // SET 2
+            [
+                { id: 201, type: "Science (Physics)", question: "What is the formula for calculating Work?", options: ["W = F × d", "W = m × a", "W = P / t", "W = F / A"], answer: 0 },
+                { id: 202, type: "Science (Chemistry)", question: "What is the chemical symbol for Gold?", options: ["Ag", "Gd", "Au", "Go"], answer: 2 },
+                { id: 203, type: "Science (Biology)", question: "What is the male reproductive part of a flower called?", options: ["Gynoecium", "Corolla", "Calyx", "Androecium (Stamen)"], answer: 3 },
+                { id: 204, type: "Computer Science (HTML)", question: "Which HTML tag is used to create the largest heading?", options: ["&lt;heading&gt;", "&lt;h1&gt;", "&lt;h6&gt;", "&lt;head&gt;"], answer: 1 },
+                { id: 205, type: "Computer Science (Networking)", question: "Which of the following is considered a global network of computers?", options: ["LAN", "Intranet", "Internet", "MAN"], answer: 2 }
+            ],
+            // SET 3
+            [
+                { id: 301, type: "Science (Physics)", question: "Which device converts mechanical energy into electrical energy?", options: ["Motor", "Dynamo (Generator)", "Battery", "Transformer"], answer: 1 },
+                { id: 302, type: "Science (Chemistry)", question: "Which gas is primarily used by plants during photosynthesis?", options: ["Oxygen", "Nitrogen", "Carbon dioxide", "Hydrogen"], answer: 2 },
+                { id: 303, type: "Science (Biology)", question: "Which blood cells are responsible for fighting infections?", options: ["Red Blood Cells", "Platelets", "White Blood Cells", "Plasma"], answer: 2 },
+                { id: 304, type: "Computer Science (HTML)", question: "Which HTML tag is used to insert an image into a webpage?", options: ["&lt;pic&gt;", "&lt;image&gt;", "&lt;img&gt;", "&lt;src&gt;"], answer: 2 },
+                { id: 305, type: "Computer Science (Networking)", question: "Which protocol is standardly used for sending emails?", options: ["HTTP", "FTP", "SMTP", "TCP/IP"], answer: 2 }
+            ]
+        ];
+
+        let currentSetIndex = 0;
+        let currentQuestions = [];
+        
+        const INITIAL_TIME = 90; // 1 minute 30 seconds
+        let totalTime = INITIAL_TIME; 
+        let timerInterval;
+        let score = 0;
+        let answeredQuestions = new Set(); 
+
+        window.onload = function() {
+            startExam();
+        };
+
+        function startExam() {
+            currentQuestions = questionSets[currentSetIndex];
+            totalTime = INITIAL_TIME;
+            score = 0;
+            answeredQuestions.clear();
+            
+            document.getElementById('setIndicator').innerText = `(Set ${currentSetIndex + 1})`;
+            document.getElementById('result').innerText = "";
+            document.getElementById('submitBtn').disabled = false;
+            document.getElementById('retryBtn').style.display = "none";
+            document.getElementById('quizContainer').innerHTML = ""; 
+            
+            updateTimerDisplay();
+            renderQuestions();
+            startTimer();
+        }
+
+        function renderQuestions() {
+            const container = document.getElementById('quizContainer');
+            currentQuestions.forEach((q, index) => {
+                let html = `<div class="question-block" id="block-${q.id}">
+                                <p><small><em>${q.type}</em></small></p>
+                                <p><strong>Q${index + 1}: ${q.question}</strong></p>`;
+                q.options.forEach((opt, optIndex) => {
+                    html += `<label>
+                                <input type="radio" name="q${q.id}" value="${optIndex}" onclick="handleSelection(${q.id}, ${optIndex}, this)"> ${opt}
+                             </label><br>`;
+                });
+                html += `<div class="feedback" id="feedback-${q.id}"></div>
+                         </div>`;
+                container.innerHTML += html;
+            });
+        }
+
+        function updateTimerDisplay() {
+            const timeDisplay = document.getElementById('timeDisplay');
+            if (totalTime < 0) totalTime = 0; 
+            
+            let minutes = Math.floor(totalTime / 60);
+            let seconds = totalTime % 60;
+            
+            minutes = minutes < 10 ? "0" + minutes : minutes;
+            seconds = seconds < 10 ? "0" + seconds : seconds;
+            
+            timeDisplay.textContent = `${minutes}:${seconds}`;
+        }
+
+        function startTimer() {
+            clearInterval(timerInterval); 
+            timerInterval = setInterval(() => {
+                totalTime--;
+                updateTimerDisplay();
+
+                if (totalTime <= 0) {
+                    clearInterval(timerInterval);
+                    alert("Time is up! Auto-submitting your exam.");
+                    endExam();
+                }
+            }, 1000);
+        }
+
+        function handleSelection(qId, selectedIdx, radioElement) {
+            if (answeredQuestions.has(qId)) return; 
+            answeredQuestions.add(qId);
+
+            const question = currentQuestions.find(q => q.id === qId);
+            const feedbackDiv = document.getElementById(`feedback-${qId}`);
+            const radios = document.getElementsByName(`q${qId}`);
+
+            radios.forEach(r => r.disabled = true);
+            radioElement.disabled = false; 
+
+            if (selectedIdx === question.answer) {
+                score++;
+                feedbackDiv.innerHTML = "✓ Correct!";
+                feedbackDiv.className = "feedback correct-feedback";
+            } else {
+                totalTime -= 5;
+                updateTimerDisplay();
+                
+                const timerElement = document.getElementById('timer');
+                timerElement.classList.add('penalty-anim');
+                setTimeout(() => timerElement.classList.remove('penalty-anim'), 500);
+
+                feedbackDiv.innerHTML = "✗ Incorrect! 5 seconds deducted.";
+                feedbackDiv.className = "feedback wrong-feedback";
+            }
+            feedbackDiv.style.display = "block";
+        }
+
+        function endExam() {
+            clearInterval(timerInterval);
+            document.getElementById('submitBtn').disabled = true;
+            document.getElementById('retryBtn').style.display = "inline-block"; 
+            
+            currentQuestions.forEach(q => {
+                if (!answeredQuestions.has(q.id)) {
+                    document.getElementsByName(`q${q.id}`).forEach(r => r.disabled = true);
+                }
+            });
+
+            document.getElementById('result').innerText = `Final Score for Set ${currentSetIndex + 1}: ${score} out of ${currentQuestions.length}!`;
+            window.scrollTo(0, document.body.scrollHeight);
+        }
+
+        function retryExam() {
+            currentSetIndex = (currentSetIndex + 1) % questionSets.length;
+            startExam();
+            window.scrollTo(0, 0); 
+        }
+    </script>
+</body>
+</html>
